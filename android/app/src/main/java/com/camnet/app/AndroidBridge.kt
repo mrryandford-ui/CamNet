@@ -16,6 +16,16 @@ class AndroidBridge(
     private val context: Context,
     private val onLoadUrl: (String) -> Unit,
 ) {
+    private val soloNexus = SoloNexus(context as MainActivity)
+
+    @JavascriptInterface
+    fun configureSoloNexus() = soloNexus.configure()
+
+    @JavascriptInterface
+    fun nexusDeviceId(): String = soloNexus.deviceId()
+
+    @JavascriptInterface
+    fun submitSoloNexus(event: String): Boolean = soloNexus.submit(event)
     /** Called from home screen "Check for updates" button — runs update check with user feedback. */
     @JavascriptInterface
     fun checkForUpdateManual() {
@@ -286,14 +296,10 @@ class AndroidBridge(
                 android.util.Log.w("CamNet", "startSolo: startForegroundService failed: $t")
             }
             activity.webView.clearHistory()
-            // Load solo.html from assets via loadDataWithBaseURL so relative CSS/JS paths resolve.
-            // Base URL uses file:///android_asset/ so the WebView treats it as local-origin
-            // and grants camera/mic permission requests (same pattern as setupHtml).
+            // Use the exact local asset URL so the Nexus credential bridge can
+            // distinguish Solo from every other document in this WebView.
             try {
-                val html = activity.assets.open("public/solo.html").bufferedReader().readText()
-                activity.webView.loadDataWithBaseURL(
-                    "file:///android_asset/public/", html, "text/html", "UTF-8", null
-                )
+                activity.webView.loadUrl("file:///android_asset/public/solo.html")
             } catch (e: Exception) {
                 android.util.Log.e("CamNet", "startSolo load failed: $e")
                 android.widget.Toast.makeText(context, "Could not load Solo mode: $e", android.widget.Toast.LENGTH_LONG).show()

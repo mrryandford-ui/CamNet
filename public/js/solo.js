@@ -195,7 +195,8 @@ function saveEventLog() {
   for (const event of events) {
     const row = document.createElement('li');
     row.textContent = new Date(event.time).toLocaleString() + ' — ' + event.label +
-      (event.snapshot ? ' — Snapshot requested: ' + event.snapshot : '');
+      (event.snapshot ? ' — Snapshot requested: ' + event.snapshot : '') +
+      (event.nexus ? ' — Nexus: ' + event.nexus : '');
     log.appendChild(row);
   }
 }
@@ -338,7 +339,7 @@ function analyzeFrame() {
           pendingSmartDetect = false;
           if (matches && matches.length > 0) {
             const best = matches.reduce((a, b) => a.score > b.score ? a : b);
-            onMotionDetected(best.class);
+            onMotionDetected(best.class, best.score);
           }
           // No match → suppress. AI is a gate, not a labeler.
         });
@@ -354,7 +355,7 @@ function analyzeFrame() {
   setTimeout(analyzeFrame, 400);
 }
 
-function onMotionDetected(detectedClass) {
+function onMotionDetected(detectedClass, confidence) {
   lastAlertAt = Date.now();
   soloMotionCount++;
   const event = { time: new Date(lastAlertAt).toISOString(), label: detectedClass || 'Motion', snapshot: '' };
@@ -367,7 +368,9 @@ function onMotionDetected(detectedClass) {
   setTimeout(hideAlertBanner, 4000);
 
   // Native Android notification
-  fireNativeAlert(detectedClass);
+  if (!window.CamNetNexus?.submit(event, detectedClass, confidence, captureMotionSnap())) {
+    fireNativeAlert(detectedClass);
+  }
 
   // Remote push (ntfy) — snapshot attached when available.
   // AndroidBridge falls back to text-only if image upload fails (e.g. ntfy free tier).
