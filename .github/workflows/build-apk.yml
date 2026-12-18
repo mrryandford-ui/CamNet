@@ -56,29 +56,32 @@ jobs:
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
-      - name: Set version from run number
-        run: echo "BUILD_NUMBER=${{ github.run_number }}" >> $GITHUB_ENV
-
       - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
 
+      - name: Read APK version
+        id: apk-version
+        run: |
+          version=$(jq -er '.elements[0].versionCode' android/app/build/outputs/apk/debug/output-metadata.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CamNet-v${{ github.run_number }}.apk
+          name: CamNet-v${{ steps.apk-version.outputs.version }}.apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 90
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
-          name: CamNet v${{ github.run_number }}
+          tag_name: v${{ steps.apk-version.outputs.version }}
+          name: CamNet v${{ steps.apk-version.outputs.version }}
           draft: false
           prerelease: false
           files: android/app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: false
-          body: "Automated build v${{ github.run_number }}"
+          body: "Automated build v${{ steps.apk-version.outputs.version }}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

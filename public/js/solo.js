@@ -38,6 +38,7 @@ const SMART_CLASS_OPTIONS  = [
 // ── State ──────────────────────────────────────────────────────
 let localStream    = null;
 let facingMode     = 'environment';
+let selectedCamera = lsLoad('cameraId', '');
 let mediaBusy      = false;
 let armed          = false;
 let wakeLock       = null;
@@ -51,6 +52,8 @@ let motionPrev     = null;
 let motionConsec   = 0;
 let lastAlertAt    = 0;
 let soloMotionCount = 0;           // total alerts fired this session
+let events = lsLoad('events', []);
+if (!Array.isArray(events)) events = [];
 let pendingSmartDetect = false;
 let lastSmartAt    = 0;
 
@@ -85,7 +88,7 @@ let alarmGain      = null;
 
 // ── Persisted settings ─────────────────────────────────────────
 let sens           = lsLoad('sens',        'mid');
-let consec         = 3; // hardcoded for reliability
+let consec         = lsLoad('consec', 3);
 let cooldownSecs   = lsLoad('cooldown',    30);
 let smartEnabled   = lsLoad('smartEnabled', false);
 let smartClasses   = new Set(lsLoad('smartClasses', ['person']));
@@ -110,9 +113,12 @@ async function initMedia() {
   mediaBusy = true;
   try {
     if (localStream) localStream.getTracks().forEach(t => t.stop());
+    localStream = null;
+    motionPrev = null;
+    motionConsec = 0;
 
     const videoConstraints = {
-      facingMode: { ideal: facingMode },
+      ...(selectedCamera ? { deviceId: { exact: selectedCamera } } : { facingMode: { ideal: facingMode } }),
       width:  { ideal: 1280 },
       height: { ideal: 720 },
       frameRate: { ideal: 30 },
@@ -133,7 +139,8 @@ async function initMedia() {
           localStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
         } catch (e3) {
           try { window.AndroidBridge?.logDiagnostic?.('solo initMedia failed: ' + e3.message); } catch (_) {}
-          showToast('Camera unavailable — check permissions');
+          showToast('Camera unavailable. Allow camera access in Android settings, then select a camera or retry.');
+          await refreshCameraList();
           return;
         }
       }
@@ -148,6 +155,8 @@ async function initMedia() {
     vid.classList.toggle('mirror', facingMode === 'user');
     vid.play().catch(() => {}); // autoplay attribute alone isn't reliable for srcObject in Android WebView
 
+    await refreshCameraList();
+
     // Restart motion loop if armed
     if (armed && !motionRunning) startMotionLoop();
   } finally {
@@ -155,8 +164,46 @@ async function initMedia() {
   }
 }
 
+async function refreshCameraList() {
+  const select = document.getElementById('soloCameraSelect');
+  select.replaceChildren(new Option('Automatic camera', ''));
+  try {
+    const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    cameras.forEach((d, i) => select.add(new Option(d.label || 'Camera ' + (i + 1), d.deviceId)));
+    select.value = selectedCamera;
+  } catch {
+    // Camera permission may be denied. The retry button remains available.
+  }
+}
+
+document.getElementById('soloCameraSelect').addEventListener('change', async e => {
+  selectedCamera = e.target.value;
+  lsSave('cameraId', selectedCamera);
+  if (armed) await setArmed(false);
+  await initMedia();
+});
+document.getElementById('soloCameraRetry').addEventListener('click', async () => {
+  if (armed) await setArmed(false);
+  await initMedia();
+});
+
+function saveEventLog() {
+  lsSave('events', events);
+  const log = document.getElementById('soloEventLog');
+  log.replaceChildren();
+  if (!events.length) log.textContent = 'No motion events yet.';
+  for (const event of events) {
+    const row = document.createElement('li');
+    row.textContent = new Date(event.time).toLocaleString() + ' — ' + event.label +
+      (event.snapshot ? ' — Snapshot requested: ' + event.snapshot : '');
+    log.appendChild(row);
+  }
+}
+saveEventLog();
+
 // ── Arm / Disarm ───────────────────────────────────────────────
 async function setArmed(on) {
+  if (on && !localStream) { showToast('Start a camera before arming'); return; }
   armed = on;
   if (on) {
     startMotionLoop();
@@ -310,6 +357,10 @@ function analyzeFrame() {
 function onMotionDetected(detectedClass) {
   lastAlertAt = Date.now();
   soloMotionCount++;
+  const event = { time: new Date(lastAlertAt).toISOString(), label: detectedClass || 'Motion', snapshot: '' };
+  events.unshift(event);
+  events = events.slice(0, 50);
+  saveEventLog();
 
   // UI alert
   showAlertBanner(detectedClass);
@@ -329,25 +380,21 @@ function onMotionDetected(detectedClass) {
     window.AndroidBridge?.sendWebhookNotification?.(url, 'Motion detected — CamNet Solo', body, captureMotionSnap());
   }
 
-  // Motion-triggered local capture (photo / video / both per settings)
-  if (motionCaptureMode === 'photo' || motionCaptureMode === 'both') takeSnapshot();
-  if ((motionCaptureMode === 'video' || motionCaptureMode === 'both') && !recordActive) {
-    startRecording();
-    clearTimeout(recordIdleTimer); recordIdleTimer = null;
-  }
-
   // Active deterrence
   if (deterrenceMode === 'flash' || deterrenceMode === 'both') triggerMotionFlash();
   if (deterrenceMode === 'alarm' || deterrenceMode === 'both') triggerAlarm();
 
   // Auto-save snapshot
-  if (autoSnapEnabled) takeSnapshot();
+  if (autoSnapEnabled) {
+    event.snapshot = takeSnapshot() || '';
+    saveEventLog();
+  }
 
   // Motion-triggered recording
-  if (recordOnMotion && !recordActive) {
-    startRecording();
-    clearTimeout(recordIdleTimer); recordIdleTimer = null;
-  }
+  if (recordOnMotion) {
+    if (!recordActive) startRecording();
+    clearTimeout(recordIdleTimer);
+    recordIdleTimer = setTimeout(() => {
       stopRecordingIfActive();
       showToast('Recording stopped — no motion');
     }, recordIdleSecs * 1000);
@@ -781,6 +828,7 @@ function takeSnapshot() {
   } else {
     Object.assign(document.createElement('a'), { href: dataUrl, download: filename }).click();
   }
+  return filename;
 }
 
 // ── Recording ──────────────────────────────────────────────────
@@ -878,6 +926,8 @@ document.getElementById('soloFlipBtn').addEventListener('click', flipCamera);
 
 async function flipCamera() {
   if (mediaBusy) return;
+  selectedCamera = '';
+  lsSave('cameraId', '');
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
   document.getElementById('soloVideo').classList.toggle('mirror', facingMode === 'user');
   stopFlash();

@@ -39,8 +39,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        requestPermissions()
-
         webView = WebView(this).also { setContentView(it) }
 
         webView.settings.apply {
@@ -109,6 +107,7 @@ class MainActivity : AppCompatActivity() {
 
         checkAndOfferCrashReport()
         showHome()
+        promptForPermissions()
         checkForUpdate()
     }
 
@@ -569,7 +568,7 @@ class MainActivity : AppCompatActivity() {
             (parts[0] == 100 && parts[1] in 64..127)  // RFC 6598 CGNAT / Tailscale
     }
 
-    private fun requestPermissions() {
+    internal fun promptForPermissions() {
         val needed = buildList {
             add(Manifest.permission.CAMERA)
             add(Manifest.permission.RECORD_AUDIO)
@@ -579,7 +578,18 @@ class MainActivity : AppCompatActivity() {
         val missing = needed.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty())
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1)
+        if (missing.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle("CamNet permissions")
+            .setMessage("Camera access enables previews and motion detection. Microphone access enables audio recording. Notification access enables local motion alerts. You can change these permissions in Android settings.")
+            .setPositiveButton("Continue") { _, _ ->
+                ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1)
+            }
+            .setNeutralButton("Settings") { _, _ ->
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Later", null)
+            .show()
     }
 }

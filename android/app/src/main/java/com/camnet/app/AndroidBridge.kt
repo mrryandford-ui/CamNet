@@ -67,6 +67,12 @@ class AndroidBridge(
 
     /** Called from any screen's back/home button to navigate to the home screen. */
     @JavascriptInterface
+    fun requestCamNetPermissions() {
+        val activity = context as? MainActivity ?: return
+        activity.runOnUiThread { activity.promptForPermissions() }
+    }
+
+    @JavascriptInterface
     fun goHome() {
         (context as? MainActivity)?.runOnUiThread {
             (context as? MainActivity)?.showHome()

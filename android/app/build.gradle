@@ -3,6 +3,39 @@ plugins {
     // Kotlin applied via AGP 9.0 builtInKotlin — no separate KGP plugin needed.
 }
 
+// Use one persistent counter for local checkouts. Epoch seconds keep fresh
+// environments ahead of old releases and the Dec 9 debug APK.
+def counter = new File(gradle.gradleUserHomeDir, 'camnet-apk-version')
+counter.parentFile.mkdirs()
+def runNum
+new RandomAccessFile(counter, 'rw').withCloseable { state ->
+    state.channel.lock().withCloseable {
+        long previous = state.readLine()?.toLong() ?: 92796861L
+        long epochSeconds = System.currentTimeMillis().intdiv(1000) - 1704067200L
+        long next = Math.max(previous + 1, epochSeconds)
+        if (next >= 2100000000L) throw new GradleException('CamNet versionCode exhausted')
+        runNum = next.toInteger()
+        state.setLength(0)
+        state.seek(0)
+        state.writeBytes("${runNum}\n")
+    }
+}
+
+// CI retains its established signing key. Local builds use a persistent
+// developer key generated once, including from a fresh checkout.
+def signingKey = file('camnet-debug.jks')
+if (!signingKey.exists()) {
+    signingKey = new File(gradle.gradleUserHomeDir, 'camnet-local-debug.jks')
+    if (!signingKey.exists()) {
+        def keytool = new File(System.getProperty('java.home'), 'bin/keytool' + (System.getProperty('os.name').startsWith('Windows') ? '.exe' : ''))
+        def process = new ProcessBuilder(keytool.absolutePath, '-genkeypair', '-keystore', signingKey.absolutePath,
+            '-storepass', 'camnet-debug', '-keypass', 'camnet-debug', '-alias', 'camnet',
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '36500', '-dname', 'CN=CamNet Local Debug').redirectErrorStream(true).start()
+        def output = process.inputStream.text
+        if (process.waitFor() != 0) throw new GradleException('Unable to generate the local CamNet debug signing key')
+    }
+}
+
 android {
     namespace 'com.camnet.app'
     compileSdk 35
@@ -11,9 +44,6 @@ android {
         applicationId "com.camnet.app"
         minSdk 29
         targetSdk 35
-        // versionCode and versionName are driven by BUILD_NUMBER env var set in CI.
-        // Local builds default to 1. BUILD_NUMBER is exported via $GITHUB_ENV in the workflow.
-        def runNum = (System.getenv("BUILD_NUMBER") ?: "1").toInteger()
         versionCode runNum
         versionName "1." + runNum
     }
@@ -22,7 +52,7 @@ android {
         // Stable debug key cached in CI — same key across all builds so updates
         // install without uninstalling first.
         debug {
-            storeFile     file('camnet-debug.jks')
+            storeFile     signingKey
             storePassword 'camnet-debug'
             keyAlias      'camnet'
             keyPassword   'camnet-debug'

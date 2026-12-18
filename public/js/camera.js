@@ -204,12 +204,10 @@ async function initMedia() {
         }
       }
     }
-        micEnabled = localStream.getAudioTracks().length > 0;
-        if (!micEnabled) {
-          console.warn('Mic fallback exhausted:', { audioErr1, audioErr2, audioErr3, audioErr4 });
-          showToast('Mic unavailable — try closing other apps');
-        }
-      }
+    micEnabled = localStream.getAudioTracks().length > 0;
+    if (!micEnabled) {
+      console.warn('Mic fallback exhausted:', { audioErr1, audioErr2, audioErr3, audioErr4 });
+      showToast('Mic unavailable — try closing other apps');
     }
 
     // Log audio failures to crash_report.txt via AndroidBridge if any tier failed

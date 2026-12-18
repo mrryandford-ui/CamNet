@@ -10,3 +10,6 @@ android/app/build/
 android/local.properties
 android/app/release/
 android/app/camnet-debug.jks
+
+android/build/
+android/app/src/main/assets/public/

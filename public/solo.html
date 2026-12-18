@@ -351,6 +351,16 @@
       <button class="panel-close" data-close="soloSettingsPanel">✕</button>
     </div>
 
+    <div class="panel-section-heading">Camera</div>
+    <div class="panel-row">
+      <label class="panel-label" for="soloCameraSelect">Camera source</label>
+      <select id="soloCameraSelect" style="max-width:55%;color:inherit;background:#1e293b">
+        <option value="">Automatic camera</option>
+      </select>
+      <button class="btn btn-outline" id="soloCameraRetry">Retry</button>
+    </div>
+    <div class="panel-section-heading">Event history</div>
+    <ul id="soloEventLog" style="padding-left:20px;font-size:12px;max-height:160px;overflow-y:auto" aria-live="polite"></ul>
     <div class="panel-section-heading">Motion Detection</div>
 
     <div class="panel-row">
@@ -362,6 +372,22 @@
       </div>
     </div>
 
+    <div class="panel-row">
+      <span class="panel-label">Consecutive frames</span>
+      <div class="seg-ctrl" id="soloConsecSeg">
+        <button class="seg-btn" data-consec="2">2</button>
+        <button class="seg-btn" data-consec="3">3</button>
+        <button class="seg-btn" data-consec="5">5</button>
+      </div>
+    </div>
+    <div class="panel-row">
+      <span class="panel-label">Alert cooldown</span>
+      <div class="seg-ctrl" id="soloCooldownSeg">
+        <button class="seg-btn" data-secs="10">10s</button>
+        <button class="seg-btn" data-secs="30">30s</button>
+        <button class="seg-btn" data-secs="60">60s</button>
+      </div>
+    </div>
     <div class="panel-row">
       <span class="panel-label">Detection zone</span>
       <button class="btn btn-outline" id="soloZoneBtn" style="font-size:13px;padding:8px 14px">Edit zone</button>
